@@ -14,11 +14,15 @@ import type {
 import { exportGrantsCsv } from "./utils/exportCsv";
 import { getFilteredAndSorted, getStats } from "./utils/grantHelpers";
 
-const STORAGE_KEY = "sickfit_grants";
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+
+type GrantsResponse = { grants: Grant[] };
+type GrantResponse = { grant: Grant };
 
 function App() {
   const [grants, setGrants] = useState<Grant[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("deadline");
@@ -31,23 +35,47 @@ function App() {
     [],
   );
 
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      setGrants(JSON.parse(saved));
-      return;
-    }
+  async function loadGrants() {
+    setLoading(true);
+    setError("");
 
-    const seeded = seedGrants.map((g, i) => ({ ...g, id: Date.now() + i }));
-    setGrants(seeded);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+    try {
+      const response = await fetch(`${API_BASE}/api/grants`);
+      if (!response.ok) {
+        throw new Error("Failed to load grants");
+      }
+
+      const data = (await response.json()) as GrantsResponse;
+      if (data.grants.length > 0) {
+        setGrants(data.grants);
+        return;
+      }
+
+      const bootstrapResponse = await fetch(
+        `${API_BASE}/api/grants/bootstrap`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ grants: seedGrants }),
+        },
+      );
+
+      if (!bootstrapResponse.ok) {
+        throw new Error("Failed to bootstrap grants");
+      }
+
+      const bootstrapData = (await bootstrapResponse.json()) as GrantsResponse;
+      setGrants(bootstrapData.grants);
+    } catch (_error) {
+      setError("Could not load grants from the database.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadGrants();
   }, []);
-
-  useEffect(() => {
-    if (grants.length) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(grants));
-    }
-  }, [grants]);
 
   const stats = useMemo(() => getStats(grants), [grants]);
   const filtered = useMemo(
@@ -63,10 +91,23 @@ function App() {
     [grants],
   );
 
-  function handleDelete(id: number) {
+  async function handleDelete(id: number) {
     const ok = window.confirm("Remove this grant?");
     if (!ok) return;
-    setGrants((prev) => prev.filter((g) => g.id !== id));
+
+    try {
+      const response = await fetch(`${API_BASE}/api/grants/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to delete grant");
+      }
+
+      setGrants((prev) => prev.filter((g) => g.id !== id));
+    } catch (_error) {
+      setError("Could not delete grant.");
+    }
   }
 
   function handleEdit(id: number) {
@@ -74,15 +115,38 @@ function App() {
     setModalOpen(true);
   }
 
-  function handleSave(data: Omit<Grant, "id">) {
-    setGrants((prev) => {
-      if (editingId) {
-        return prev.map((g) => (g.id === editingId ? { ...g, ...data } : g));
+  async function handleSave(data: Omit<Grant, "id">) {
+    setError("");
+
+    try {
+      const isEdit = editingId !== null;
+      const response = await fetch(
+        isEdit
+          ? `${API_BASE}/api/grants/${editingId}`
+          : `${API_BASE}/api/grants`,
+        {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to save grant");
       }
-      return [...prev, { ...data, id: Date.now() }];
-    });
-    setModalOpen(false);
-    setEditingId(null);
+
+      const payload = (await response.json()) as GrantResponse;
+      setGrants((prev) => {
+        if (isEdit) {
+          return prev.map((g) => (g.id === editingId ? payload.grant : g));
+        }
+        return [...prev, payload.grant];
+      });
+      setModalOpen(false);
+      setEditingId(null);
+    } catch (_error) {
+      setError("Could not save grant.");
+    }
   }
 
   async function runAISearch(mode: SearchMode) {
@@ -122,23 +186,34 @@ function App() {
     }
   }
 
-  function addAIGrant(g: AIGrantOpportunity) {
-    setGrants((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        name: g.name,
-        amount: Number(g.amount) || 0,
-        status: "todo",
-        applied: "",
-        due: g.due || "",
-        announce: "",
-        user: "",
-        pass: "",
-        link: g.link || "",
-        notes: g.fit_reason || "",
-      },
-    ]);
+  async function addAIGrant(g: AIGrantOpportunity) {
+    try {
+      const response = await fetch(`${API_BASE}/api/grants`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: g.name,
+          amount: Number(g.amount) || 0,
+          status: "todo",
+          applied: "",
+          due: g.due || "",
+          announce: "",
+          user: "",
+          pass: "",
+          link: g.link || "",
+          notes: g.fit_reason || "",
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to add AI grant");
+      }
+
+      const payload = (await response.json()) as GrantResponse;
+      setGrants((prev) => [...prev, payload.grant]);
+    } catch (_error) {
+      setError("Could not add AI grant.");
+    }
   }
 
   return (
@@ -166,6 +241,14 @@ function App() {
       <StatsBar stats={stats} />
 
       <main>
+        {error && (
+          <div className="agent-status" style={{ color: "var(--red)" }}>
+            {error}
+          </div>
+        )}
+        {loading && (
+          <div className="agent-status">Loading grants from Supabase...</div>
+        )}
         <AIPanel
           open={aiOpen}
           loading={aiLoading}

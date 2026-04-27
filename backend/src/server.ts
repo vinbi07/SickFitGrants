@@ -2,6 +2,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import { grantsRouter } from './routes/grants.js';
 import { scanGrantsRouter } from './routes/scanGrants.js';
 
 dotenv.config();
@@ -16,6 +17,8 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
+
+app.use('/api/grants', grantsRouter);
 
 const scanLimiter = rateLimit({
   windowMs: 60 * 1000,

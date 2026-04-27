@@ -7,7 +7,7 @@ interface GrantModalProps {
   open: boolean;
   initialGrant?: Grant | null;
   onClose: () => void;
-  onSave: (grant: EditableGrant) => void;
+  onSave: (grant: EditableGrant) => void | Promise<void>;
 }
 
 const EMPTY_GRANT: EditableGrant = {
@@ -61,7 +61,7 @@ export function GrantModal({
       alert("Grant name is required.");
       return;
     }
-    onSave({
+    void onSave({
       ...form,
       name: form.name.trim(),
       amount: Number(form.amount) || 0,

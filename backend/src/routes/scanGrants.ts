@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { huntGrantsWithGemini } from '../services/geminiService.js';
+import { scanAllKnownGrants } from '../services/grantScanService.js';
 import { scanGrantsRequestSchema } from '../validation/scanGrantsSchema.js';
 
 export const scanGrantsRouter = Router();
@@ -11,10 +11,10 @@ scanGrantsRouter.post('/', async (req, res) => {
   }
 
   try {
-    const opportunities = await huntGrantsWithGemini(parsed.data);
+    const opportunities = await scanAllKnownGrants(parsed.data);
     return res.json({ opportunities });
   } catch (error) {
-    console.error('scan-grants error:', error);
-    return res.status(500).json({ error: 'Unable to scan grants right now.' });
+    console.error('scan-grants scrape error:', error);
+    return res.status(500).json({ error: 'Unable to scrape grants right now.' });
   }
 });
