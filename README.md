@@ -1,10 +1,10 @@
 # SickFit Grants Tracker
 
-Full-stack migration of the SickFit manual grant tracker into:
+Grant tracker built with:
 
 - Frontend: React + Vite + TypeScript
-- Backend: Node.js + Express + TypeScript
-- AI route: Gemini 1.5 Pro via @google/generative-ai
+- API layer: Supabase Edge Functions
+- Database: Supabase Postgres
 
 ## Quick Start
 
@@ -12,19 +12,24 @@ Full-stack migration of the SickFit manual grant tracker into:
    - `npm install`
    - `npm install --prefix frontend`
    - `npm install --prefix backend`
-2. Create backend env file:
-   - Copy `backend/.env.example` to `backend/.env`
-   - Fill `GEMINI_API_KEY`
-3. Start both apps:
-   - `npm run dev`
-4. Open frontend at http://localhost:5173
+2. Configure frontend env:
+   - Copy `frontend/.env.example` to `frontend/.env`
+   - Fill `VITE_SUPABASE_URL`
+   - Fill `VITE_SUPABASE_ANON_KEY`
+3. Configure Supabase Edge Function secrets:
+   - `PROJECT_URL` with your Supabase project URL
+   - `SERVICE_ROLE_KEY` with your Supabase service role key
+   - optional `EXTRA_GRANT_SOURCE_URLS`
+4. Apply [schema.sql](/C:/Users/Vinbi/SickFitGrants/backend/supabase/schema.sql:1) to your Supabase project.
+5. Deploy or serve the functions from `backend/supabase/functions`.
+6. Start the frontend:
+   - `npm run dev --prefix frontend`
+7. Open frontend at http://localhost:5173
 
 ## Notes
 
-- API key stays server-side in backend env.
-- Frontend stores grants in localStorage for now.
-- Next step can be Supabase/Postgres migration.
+- Scan jobs live in Supabase instead of Express memory.
 - Edit the full source list in `backend/data/grant-sources.json`.
-- Add temporary extra scan targets in `backend/data/extra-grant-source-urls.txt`, one URL per line.
-- `EXTRA_GRANT_SOURCE_URLS=` still works as an optional comma-separated override in `backend/.env`.
+- `EXTRA_GRANT_SOURCE_URLS=` still works as an optional comma-separated function secret.
+- `PROJECT_URL` and `SERVICE_ROLE_KEY` are custom Edge Function secrets so they can be entered in the Supabase dashboard without the reserved `SUPABASE_` prefix.
 - Instagram URLs are currently detected and skipped by the backend. This scanner is built for public web pages, not Instagram posts/profiles.

@@ -56,3 +56,20 @@ create index if not exists grants_status_idx on public.grants(status);
 create index if not exists grants_due_at_idx on public.grants(due_at);
 
 alter table public.grants drop column if exists user_id;
+
+create table if not exists public.scan_jobs (
+  id uuid primary key default gen_random_uuid(),
+  status text not null default 'running' check (status in ('running', 'completed', 'failed', 'stopped')),
+  progress_total_sources integer not null default 0,
+  progress_completed_sources integer not null default 0,
+  progress_current_source_name text not null default '',
+  stop_requested boolean not null default false,
+  opportunities jsonb not null default '[]'::jsonb,
+  warnings jsonb not null default '[]'::jsonb,
+  error text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.scan_jobs disable row level security;
+create index if not exists scan_jobs_created_at_idx on public.scan_jobs(created_at desc);

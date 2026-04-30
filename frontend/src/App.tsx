@@ -16,6 +16,33 @@ import { exportGrantsCsv } from "./utils/exportCsv";
 import { getFilteredAndSorted, getStats } from "./utils/grantHelpers";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "";
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+const FUNCTIONS_BASE = SUPABASE_URL
+  ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1`
+  : API_BASE;
+
+async function apiFetch(path: string, init: RequestInit = {}) {
+  if (!FUNCTIONS_BASE) {
+    throw new Error(
+      "Missing frontend env. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env, or set VITE_API_BASE_URL for the old backend.",
+    );
+  }
+
+  const headers = new Headers(init.headers);
+  if (!headers.has("Content-Type") && init.body) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (SUPABASE_ANON_KEY) {
+    headers.set("apikey", SUPABASE_ANON_KEY);
+    headers.set("Authorization", `Bearer ${SUPABASE_ANON_KEY}`);
+  }
+
+  return fetch(`${FUNCTIONS_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+}
 
 type GrantsResponse = { grants: Grant[] };
 type GrantResponse = { grant: Grant };
@@ -44,7 +71,7 @@ function App() {
     setError("");
 
     try {
-      const response = await fetch(`${API_BASE}/api/grants`);
+      const response = await apiFetch("/grants");
       if (!response.ok) {
         throw new Error("Failed to load grants");
       }
@@ -55,14 +82,10 @@ function App() {
         return;
       }
 
-      const bootstrapResponse = await fetch(
-        `${API_BASE}/api/grants/bootstrap`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ grants: seedGrants }),
-        },
-      );
+      const bootstrapResponse = await apiFetch("/grants/bootstrap", {
+        method: "POST",
+        body: JSON.stringify({ grants: seedGrants }),
+      });
 
       if (!bootstrapResponse.ok) {
         throw new Error("Failed to bootstrap grants");
@@ -70,8 +93,11 @@ function App() {
 
       const bootstrapData = (await bootstrapResponse.json()) as GrantsResponse;
       setGrants(bootstrapData.grants);
-    } catch (_error) {
-      setError("Could not load grants from the database.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setError(
+        message || "Could not load grants from the database.",
+      );
     } finally {
       setLoading(false);
     }
@@ -100,7 +126,7 @@ function App() {
     if (!ok) return;
 
     try {
-      const response = await fetch(`${API_BASE}/api/grants/${id}`, {
+      const response = await apiFetch(`/grants/${id}`, {
         method: "DELETE",
       });
 
@@ -109,8 +135,9 @@ function App() {
       }
 
       setGrants((prev) => prev.filter((g) => g.id !== id));
-    } catch (_error) {
-      setError("Could not delete grant.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setError(message || "Could not delete grant.");
     }
   }
 
@@ -124,13 +151,10 @@ function App() {
 
     try {
       const isEdit = editingId !== null;
-      const response = await fetch(
-        isEdit
-          ? `${API_BASE}/api/grants/${editingId}`
-          : `${API_BASE}/api/grants`,
+      const response = await apiFetch(
+        isEdit ? `/grants/${editingId}` : "/grants",
         {
           method: isEdit ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         },
       );
@@ -148,8 +172,9 @@ function App() {
       });
       setModalOpen(false);
       setEditingId(null);
-    } catch (_error) {
-      setError("Could not save grant.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setError(message || "Could not save grant.");
     }
   }
 
@@ -164,9 +189,8 @@ function App() {
     setAiOpportunities([]);
 
     try {
-      const response = await fetch(`${API_BASE}/api/scan-grants`, {
+      const response = await apiFetch("/scan-grants", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode,
           existingNames: grants.map((g) => g.name),
@@ -201,7 +225,7 @@ function App() {
     let transientFailures = 0;
 
     while (true) {
-      const response = await fetch(`${API_BASE}/api/scan-grants/${jobId}`);
+      const response = await apiFetch(`/scan-grants/${jobId}`);
       if (!response.ok) {
         if (response.status === 404) {
           throw new Error(
@@ -264,7 +288,7 @@ function App() {
     if (!aiJobId) return;
 
     try {
-      await fetch(`${API_BASE}/api/scan-grants/${aiJobId}/stop`, {
+      await apiFetch(`/scan-grants/${aiJobId}/stop`, {
         method: "POST",
       });
       setAiStatus("Stopping scan...");
@@ -275,9 +299,8 @@ function App() {
 
   async function addAIGrant(g: AIGrantOpportunity) {
     try {
-      const response = await fetch(`${API_BASE}/api/grants`, {
+      const response = await apiFetch("/grants", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: g.name,
           amount: Number(g.amount) || 0,
@@ -298,8 +321,9 @@ function App() {
 
       const payload = (await response.json()) as GrantResponse;
       setGrants((prev) => [...prev, payload.grant]);
-    } catch (_error) {
-      setError("Could not add AI grant.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setError(message || "Could not add AI grant.");
     }
   }
 

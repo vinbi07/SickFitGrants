@@ -53,3 +53,7 @@ coverage/
 .cache/
 .tmp/
 tmp/
+
+# Supabase local/linked temp state
+supabase/.temp/
+backend/supabase/.temp/

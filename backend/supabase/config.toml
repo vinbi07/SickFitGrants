@@ -1,0 +1,7 @@
+project_id = "sickfitgrants"
+
+[functions.grants]
+verify_jwt = false
+
+[functions.scan-grants]
+verify_jwt = false
