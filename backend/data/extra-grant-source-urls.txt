@@ -1,0 +1,20 @@
+# Add one grant source URL per line.
+# Lines starting with # are ignored.
+# Example:
+# https://site-one.com/grants
+# https://site-two.com/opportunities
+https://www.capitalklub.com/blog/resources/new-funding-opportunities
+https://simpler.grants.gov/search?utm_source=Grants.gov&query=Women+Owned&status=none&sortby=postedDateDesc&andOr=AND
+https://simpler.grants.gov/search?utm_source=Grants.gov&query=Veteran+Owned&status=none&sortby=postedDateDesc&andOr=AND
+https://simpler.grants.gov/search?utm_source=Grants.gov&query=Healthcare&status=none&sortby=postedDateDesc&andOr=AND
+https://simpler.grants.gov/search?utm_source=Grants.gov&query=Black+&status=none&sortby=postedDateDesc&andOr=AND
+https://simpler.grants.gov/search?utm_source=Grants.gov&query=Small+Business&status=none&sortby=postedDateDesc&andOr=AND
+https://simpler.grants.gov/search?utm_source=Grants.gov&query=Goldman+Sachs&status=none&sortby=postedDateDesc&andOr=AND
+https://www.awesomefoundation.org/en
+https://docs.google.com/spreadsheets/d/1mBlUKtplvkd2X2WLlQIMFLysyZeQNsTbVf3Mn4MFjn8/edit?gid=1870044755#gid=1870044755
+https://www.elevateprize.org/the-elevate-prize/#eligibility
+https://togetherwomenrise.org/featured-grant-guidelines/
+https://www.drkfoundation.org/apply/overview/
+https://www.unicefventurefund.org/apply-funding
+https://sargassumhub.org/2026-sarsea-call/
+https://www.unicef.org/innovation/call-for-application-climate-and-health-2026

@@ -12,7 +12,6 @@ export interface AIGrantOpportunity {
 
 const SEARCH_HINTS: Record<ScanGrantsRequest['mode'], string> = {
   all: 'Search broad small-business and founder grant sources.',
-  helloalice: 'Focus on Hello Alice and related opportunity pages.',
   women: 'Focus on women-owned founder grants currently open.',
   veteran: 'Focus on veteran-owned business grants currently open.',
   healthtech: 'Focus on health-tech, wearable, med-tech, and diabetic-care grants.',

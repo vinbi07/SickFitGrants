@@ -33,7 +33,7 @@ function cleanText(raw: string): string {
   return text;
 }
 
-const IGNORE_TEXT = /^(home|login|log in|skip to content|skip to main content|skip to main|events|about|who we are|apply now|apply for the grant|apply for grant|learn more|view all|read more|personal|business grant|grant search|website accessibility|free trademark search|legal templates)$/i;
+const IGNORE_TEXT = /^(home|login|log in|skip to content|skip to main content|skip to main|events|about|who we are|apply now|apply for the grant|apply for grant|learn more|view all|read more|personal|business grant|grant search|website accessibility|free trademark search|legal templates|instagram|facebook|linkedin|x|twitter|youtube)$/i;
 
 function hasGrantSignal(text: string, href: string): boolean {
   return (
@@ -74,7 +74,7 @@ function extractDueIso(text: string): string {
 
 function modeRelevant(mode: ScanGrantsRequest['mode'], text: string): boolean {
   const t = text.toLowerCase();
-  if (mode === 'helloalice' || mode === 'all') return true;
+  if (mode === 'all') return true;
   if (mode === 'women') return /(women|woman|female|foundress)/.test(t);
   if (mode === 'veteran') return /(veteran|military|service member)/.test(t);
   if (mode === 'healthtech') return /(health|wellness|medical|medtech|wearable|biotech|diabetic|technology|tech)/.test(t);
@@ -118,6 +118,29 @@ function absoluteUrl(baseUrl: string, href: string): string {
   }
 }
 
+function extractMetaContent(html: string, key: string): string {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const byProperty = html.match(new RegExp(`<meta[^>]*property=["']${escapedKey}["'][^>]*content=["']([^"']+)["']`, 'i'))?.[1];
+  if (byProperty) return cleanText(byProperty);
+
+  const byName = html.match(new RegExp(`<meta[^>]*name=["']${escapedKey}["'][^>]*content=["']([^"']+)["']`, 'i'))?.[1];
+  return byName ? cleanText(byName) : '';
+}
+
+function extractJsonLdText(html: string): string {
+  const matches = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  const parts: string[] = [];
+
+  for (const match of matches) {
+    const raw = match[1]?.trim();
+    if (!raw) continue;
+    parts.push(raw);
+    if (parts.length >= 3) break;
+  }
+
+  return parts.join(' ');
+}
+
 export async function scrapeGenericGrantPage(
   input: ScanGrantsRequest,
   sourceUrl: string,
@@ -138,10 +161,13 @@ export async function scrapeGenericGrantPage(
   const existing = new Set(input.existingNames.map(normalizeName));
   const results: ScrapedGrantOpportunity[] = [];
   const seen = new Set<string>();
+  const metaTitle = extractMetaContent(html, 'og:title');
+  const metaDescription = extractMetaContent(html, 'description') || extractMetaContent(html, 'og:description');
+  const jsonLdText = extractJsonLdText(html);
 
   const pageTitle = cleanText(
-    (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ||
-      html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+    (metaTitle ||
+      html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ||
       html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ||
       sourceName),
   );
@@ -154,7 +180,7 @@ export async function scrapeGenericGrantPage(
     if (IGNORE_TEXT.test(text)) continue;
     if (/^(mailto|tel|javascript):/i.test(href)) continue;
     if (!hasGrantSignal(text, href)) continue;
-    const combined = `${pageTitle} ${text} ${stripHtml(html.slice(Math.max(0, match.index - 250), Math.min(html.length, match.index + 500)))}`;
+    const combined = `${pageTitle} ${metaDescription} ${text} ${stripHtml(html.slice(Math.max(0, match.index - 250), Math.min(html.length, match.index + 500)))} ${stripHtml(jsonLdText)}`;
     if (!modeRelevant(input.mode, combined)) continue;
     if (!/(grant|fund|award|fellowship|contest|pitch|opportunity|challenge|program|competition)/i.test(combined) && !/\$/.test(combined)) {
       continue;
@@ -178,17 +204,17 @@ export async function scrapeGenericGrantPage(
     });
 
     seen.add(normalized);
-    if (results.length >= 3) break;
   }
 
   if (!results.length && modeRelevant(input.mode, pageTitle)) {
     const normalized = normalizeName(pageTitle);
     if (!existing.has(normalized)) {
-      const fit = fitForSickFit(input.mode, pageTitle);
+      const fallbackText = `${pageTitle} ${metaDescription} ${stripHtml(jsonLdText)}`;
+      const fit = fitForSickFit(input.mode, fallbackText);
       results.push({
         name: pageTitle,
-        amount: extractAmount(html),
-        due: extractDueIso(html),
+        amount: extractAmount(`${html} ${jsonLdText}`),
+        due: extractDueIso(`${html} ${jsonLdText}`),
         link: sourceUrl,
         fit_score: fit.score,
         fit_reason: `${fit.reason} Source: ${sourceName}.`,

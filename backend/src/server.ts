@@ -25,6 +25,7 @@ const scanLimiter = rateLimit({
   max: 8,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.method === 'GET',
 });
 
 app.use('/api/scan-grants', scanLimiter, scanGrantsRouter);

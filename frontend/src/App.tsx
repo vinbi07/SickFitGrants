@@ -7,7 +7,8 @@ import { seedGrants } from "./data/seedGrants";
 import type {
   AIGrantOpportunity,
   Grant,
-  ScanGrantsResponse,
+  ScanJobProgress,
+  ScanJobResponse,
   SearchMode,
   SortMode,
 } from "./types/grant";
@@ -31,6 +32,9 @@ function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiStatus, setAiStatus] = useState("");
+  const [aiProgress, setAiProgress] = useState<ScanJobProgress | null>(null);
+  const [aiJobId, setAiJobId] = useState("");
+  const [aiWarningCount, setAiWarningCount] = useState(0);
   const [aiOpportunities, setAiOpportunities] = useState<AIGrantOpportunity[]>(
     [],
   );
@@ -151,7 +155,12 @@ function App() {
 
   async function runAISearch(mode: SearchMode) {
     setAiLoading(true);
-    setAiStatus("Agent scanning...");
+    setAiStatus(
+      "Scanning all configured grant sources. This can take a little bit.",
+    );
+    setAiProgress(null);
+    setAiJobId("");
+    setAiWarningCount(0);
     setAiOpportunities([]);
 
     try {
@@ -168,21 +177,99 @@ function App() {
         throw new Error("Scan request failed");
       }
 
-      const data = (await response.json()) as ScanGrantsResponse;
+      const job = (await response.json()) as ScanJobResponse;
+      setAiJobId(job.id);
+      await pollScanJob(job.id);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (aiProgress?.completedSources) {
+        setAiStatus(
+          `Scan was interrupted after ${aiProgress.completedSources} of ${aiProgress.totalSources} sources.${message ? ` ${message}` : ""}`,
+        );
+      } else {
+        setAiStatus(
+          `Scan could not finish because the backend scan job was not reachable.${message ? ` ${message}` : ""}`,
+        );
+      }
+    } finally {
+      setAiLoading(false);
+      setAiJobId("");
+    }
+  }
+
+  async function pollScanJob(jobId: string) {
+    let transientFailures = 0;
+
+    while (true) {
+      const response = await fetch(`${API_BASE}/api/scan-grants/${jobId}`);
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error(
+            "The scan job was no longer available. The backend may have restarted.",
+          );
+        }
+
+        transientFailures += 1;
+        if (transientFailures < 4) {
+          await new Promise((resolve) => window.setTimeout(resolve, 900));
+          continue;
+        }
+
+        throw new Error("Could not read scan progress from the backend.");
+      }
+
+      transientFailures = 0;
+      const data = (await response.json()) as ScanJobResponse;
+      setAiProgress(data.progress);
+      setAiWarningCount(data.warnings.length);
+
+      if (data.status === "running") {
+        setAiStatus(
+          data.progress.currentSourceName
+            ? `Scanning ${data.progress.completedSources} of ${data.progress.totalSources}: ${data.progress.currentSourceName}${data.warnings.length ? ` (${data.warnings.length} source warnings so far)` : ""}`
+            : `Scanning ${data.progress.completedSources} of ${data.progress.totalSources} sources...${data.warnings.length ? ` (${data.warnings.length} source warnings so far)` : ""}`,
+        );
+        await new Promise((resolve) => window.setTimeout(resolve, 700));
+        continue;
+      }
+
       const opportunities = (data.opportunities || [])
         .filter((g) => !addedNames.has(g.name.toLowerCase()))
         .sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0));
 
       setAiOpportunities(opportunities);
-      setAiStatus(
-        opportunities.length
-          ? `Scan complete. Found ${opportunities.length} new opportunities.`
-          : "Scan complete. No new grants found this round.",
-      );
+
+      if (data.status === "completed") {
+        setAiStatus(
+          opportunities.length
+            ? `Scan complete. Found ${opportunities.length} new opportunities after checking ${data.progress.completedSources} sources.${data.warnings.length ? ` ${data.warnings.length} sources had errors, but the scan continued.` : ""}`
+            : `Scan complete. No new grants found after checking ${data.progress.completedSources} sources.${data.warnings.length ? ` ${data.warnings.length} sources had errors, but the scan continued.` : ""}`,
+        );
+      } else if (data.status === "stopped") {
+        setAiStatus(
+          `Scan stopped after ${data.progress.completedSources} of ${data.progress.totalSources} sources.${data.warnings.length ? ` ${data.warnings.length} sources had errors before stopping.` : ""}`,
+        );
+      } else {
+        setAiStatus(
+          data.error ||
+            "Scan failed before the backend could finish the scan job.",
+        );
+      }
+
+      return;
+    }
+  }
+
+  async function stopAISearch() {
+    if (!aiJobId) return;
+
+    try {
+      await fetch(`${API_BASE}/api/scan-grants/${aiJobId}/stop`, {
+        method: "POST",
+      });
+      setAiStatus("Stopping scan...");
     } catch (_error) {
-      setAiStatus("Scan failed. Check backend connection and API key.");
-    } finally {
-      setAiLoading(false);
+      setAiStatus("Could not stop scan cleanly.");
     }
   }
 
@@ -220,7 +307,8 @@ function App() {
     <>
       <header>
         <div className="logo">
-          SICK<span>FIT</span> <span className="logo-sub">GRANT TRACKER</span>
+          <img src="/SickFitLogo.png" alt="SickFit" className="logo-image" />
+          <span className="logo-sub">GRANT TRACKER</span>
         </div>
         <div className="header-right">
           <button className="btn btn-ai" onClick={() => setAiOpen((v) => !v)}>
@@ -252,10 +340,16 @@ function App() {
         <AIPanel
           open={aiOpen}
           loading={aiLoading}
-          statusMessage={aiStatus}
+          statusMessage={
+            aiWarningCount
+              ? `${aiStatus} Warning count: ${aiWarningCount}.`
+              : aiStatus
+          }
+          progress={aiProgress}
           opportunities={aiOpportunities}
           addedNames={addedNames}
           onScan={runAISearch}
+          onStop={stopAISearch}
           onAdd={addAIGrant}
         />
 

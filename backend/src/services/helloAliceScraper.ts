@@ -79,7 +79,7 @@ function extractDueIso(text: string): string {
 
 function modeRelevant(mode: ScanGrantsRequest['mode'], text: string): boolean {
   const t = text.toLowerCase();
-  if (mode === 'helloalice' || mode === 'all') return true;
+  if (mode === 'all') return true;
   if (mode === 'women') return /(women|woman|female|foundress)/.test(t);
   if (mode === 'veteran') return /(veteran|military|service member)/.test(t);
   if (mode === 'healthtech') return /(health|wellness|medical|medtech|wearable|biotech|diabetic|technology|tech)/.test(t);
@@ -173,5 +173,5 @@ export async function scrapeHelloAliceGrants(input: ScanGrantsRequest): Promise<
     seen.add(normalizedTitle);
   }
 
-  return results.sort((a, b) => b.fit_score - a.fit_score).slice(0, 20);
+  return results.sort((a, b) => b.fit_score - a.fit_score);
 }

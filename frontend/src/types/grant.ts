@@ -15,7 +15,7 @@ export interface Grant {
 }
 
 export type SortMode = 'deadline' | 'amount' | 'name' | 'status';
-export type SearchMode = 'all' | 'helloalice' | 'women' | 'veteran' | 'healthtech';
+export type SearchMode = 'all' | 'women' | 'veteran' | 'healthtech';
 
 export interface AIGrantOpportunity {
   name: string;
@@ -29,8 +29,25 @@ export interface AIGrantOpportunity {
 export interface ScanGrantsRequest {
   mode: SearchMode;
   existingNames: string[];
+  extraSourceUrls?: string[];
 }
 
 export interface ScanGrantsResponse {
   opportunities: AIGrantOpportunity[];
+}
+
+export interface ScanJobProgress {
+  totalSources: number;
+  completedSources: number;
+  currentSourceName: string;
+  stopRequested: boolean;
+}
+
+export interface ScanJobResponse {
+  id: string;
+  status: 'running' | 'completed' | 'failed' | 'stopped';
+  progress: ScanJobProgress;
+  opportunities: AIGrantOpportunity[];
+  warnings: Array<{ sourceName: string; message: string }>;
+  error: string;
 }
